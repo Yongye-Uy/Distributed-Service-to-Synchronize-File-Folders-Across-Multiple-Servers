@@ -45,10 +45,11 @@ func run() error {
 	defer stop()
 	startup, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if os.Getenv("DATABASE_URL") == "" {
-		return errors.New("DATABASE_URL is required")
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" && os.Getenv("PGHOST") == "" {
+		return errors.New("set PGHOST and the PostgreSQL connection settings, or set DATABASE_URL")
 	}
-	db, err := pgxpool.New(startup, os.Getenv("DATABASE_URL"))
+	db, err := pgxpool.New(startup, databaseURL)
 	if err != nil {
 		return err
 	}
@@ -102,7 +103,14 @@ func run() error {
 func (a *app) configure(ctx context.Context) error {
 	for _, role := range roles {
 		prefix := strings.ToUpper(role)
-		if addr := os.Getenv(prefix + "_SSH_ADDR"); addr != "" {
+		addr := os.Getenv(prefix + "_SSH_ADDR")
+		if ip := os.Getenv(prefix + "_SSH_IP"); addr == "" && ip != "" {
+			if net.ParseIP(ip) == nil {
+				return fmt.Errorf("%s_SSH_IP must be an IP address without a port", prefix)
+			}
+			addr = net.JoinHostPort(ip, "22")
+		}
+		if addr != "" {
 			root := env(prefix+"_STORAGE_ROOT", "/var/file-sync")
 			if _, _, err := net.SplitHostPort(addr); err != nil || !path.IsAbs(root) || path.Clean(root) == "/" {
 				return fmt.Errorf("invalid %s storage address or root", role)
@@ -133,7 +141,7 @@ func (a *app) configure(ctx context.Context) error {
 		return err
 	}
 	if len(a.nodes) != len(roles) {
-		return errors.New("set MAIN_SSH_ADDR, STANDBY_SSH_ADDR and ARCHIVE_SSH_ADDR")
+		return errors.New("set MAIN_SSH_IP, STANDBY_SSH_IP and ARCHIVE_SSH_IP, or use the corresponding _SSH_ADDR settings")
 	}
 	var hasAdmin bool
 	if err := a.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE is_admin)`).Scan(&hasAdmin); err != nil {

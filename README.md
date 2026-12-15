@@ -107,60 +107,13 @@ Read each storage server's `/etc/ssh/ssh_host_ed25519_key.pub` through its authe
 
 ### Server 5 · Coordinator
 
-From `server-5-coordinator`, build with Go 1.25 or later and configure the service environment for its Linux account:
+Follow the [API setup guide](NOTE/API_SERVER_SETUP.md) to build the coordinator, start the service, and schedule replication every three minutes. The API service and cron both read `server-5-coordinator/.env`. Copy [the example](server-5-coordinator/.env.example) to get the database, storage, and SSH settings.
 
-```sh
-go build -o coordinator .
-export HTTP_ADDR='COORDINATOR_PRIVATE_IP:8080'
-export DATABASE_URL='postgres://filesync:ENCODED_PASSWORD@DATABASE_PRIVATE_IP:5432/filesync?sslmode=verify-full'
-export SSH_PRIVATE_KEY="$HOME/.ssh/filesync_storage"
-export SSH_KNOWN_HOSTS="$HOME/.ssh/filesync_known_hosts"
-export MAIN_SSH_ADDR='MAIN_PRIVATE_IP:22'
-export STANDBY_SSH_ADDR='STANDBY_PRIVATE_IP:22'
-export ARCHIVE_SSH_ADDR='ARCHIVE_PRIVATE_IP:22'
-export ADMIN_USERNAME='admin'
-read -r -s -p 'Initial admin password: ' ADMIN_PASSWORD
-export ADMIN_PASSWORD
-./coordinator
-```
-
-Replace the private IP placeholders. For `verify-full`, use a database hostname or IP that matches its certificate and configure `sslrootcert` in the URL if needed. URL-encode the database password. The default SSH username is `file-sync` and the default root is `/var/file-sync`. Set `MAIN_SSH_USER`, `STANDBY_SSH_USER`, or `ARCHIVE_SSH_USER` to use different accounts, and the corresponding `*_STORAGE_ROOT` to use different directories.
-
-### Server 5 · Install the cron job
-
-Install and enable cron on Ubuntu. Run the job under the same Linux account as the coordinator. Save the database and SSH exports from the previous section in `$HOME/.config/filesync/cron.env` with mode `600`. Use absolute paths for SSH files. The existing database contains the storage addresses and administrator account.
-
-```sh
-sudo apt install -y cron
-sudo systemctl enable --now cron
-mkdir -p "$HOME/.config/filesync" "$HOME/bin"
-install -m 755 ./coordinator "$HOME/bin/coordinator"
-touch "$HOME/.config/filesync/cron.env"
-chmod 600 "$HOME/.config/filesync/cron.env"
-nano "$HOME/.config/filesync/cron.env"
-crontab -e
-```
-
-Add this line to that account's crontab. The lock skips overlapping scheduled runs.
-
-```cron
-*/3 * * * * . "$HOME/.config/filesync/cron.env" && flock -n "$HOME/.config/filesync/sync.lock" "$HOME/bin/coordinator" sync-pending >> "$HOME/.config/filesync/sync.log" 2>&1
-```
-
-Check the schedule with `crontab -l` and review `$HOME/.config/filesync/sync.log` after the next scheduled minute.
+The default SSH username is `file-sync` and the default root is `/var/file-sync`. Set `MAIN_SSH_USER`, `STANDBY_SSH_USER`, or `ARCHIVE_SSH_USER` to use different accounts, and the corresponding `*_STORAGE_ROOT` to use different directories.
 
 ### Server 1 · Go web app
 
-From `server-1-web`:
-
-```sh
-go build -o web .
-export COORDINATOR_URL='http://COORDINATOR_PRIVATE_IP:8080'
-export HTTP_ADDR='127.0.0.1:8000'
-./web
-```
-
-Set up your HTTPS reverse proxy on Server #1 to forward to `127.0.0.1:8000`. Session cookies require HTTPS by default. For a persistent deployment, run both Go binaries as supervised services under their respective Linux service accounts.
+Follow the [web setup guide](NOTE/WEBSITE_SERVER_SETUP.md) to build the service, set the API's private IP in `server-1-web/.env`, and configure Apache2 for HTTPS. Copy [the example](server-1-web/.env.example) to get the web settings.
 
 ## Behavior and scope
 

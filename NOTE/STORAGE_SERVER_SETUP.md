@@ -12,16 +12,21 @@ sudo apt install -y openssh-server
 sudo adduser --disabled-password --gecos "" file-sync
 sudo install -d -m 750 -o file-sync -g file-sync /var/file-sync
 sudo install -d -m 700 -o file-sync -g file-sync /home/file-sync/.ssh
+```
+
+Open the `authorized_keys` file in Nano.
+
+```bash
 sudo -u file-sync nano /home/file-sync/.ssh/authorized_keys
 ```
 
-Paste the API's full public key after the prefix shown below. The `authorized_keys` file lets the API sign in as `file-sync`, and the prefix limits the key to SFTP file transfers.
+**Inside Nano**, paste one line with the prefix below, a space, and the full public key you copied from the API. If you already pasted the key on its own, add the prefix at the start of that same line. The prefix limits the key to SFTP file transfers. [OpenSSH key file format](https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT)
 
 ```text
 restrict,command="internal-sftp" PASTE_COORDINATOR_PUBLIC_KEY
 ```
 
-Save the file, then set its permissions.
+Press **Ctrl+O**, then **Enter** to save. Press **Ctrl+X** to return to the terminal, then set the file permissions.
 
 ```bash
 sudo chmod 600 /home/file-sync/.ssh/authorized_keys
@@ -29,11 +34,13 @@ sudo chmod 600 /home/file-sync/.ssh/authorized_keys
 
 ## 2. Start SSH and copy the host key
 
-Start SSH and copy this server's public host key from your admin session. This key identifies the storage server to the API. Keep it with this server's private IP.
+Start SSH and display this storage server's public host key. The `cat` command only prints the key. Copy its output and keep it with this storage server's private IP.
 
 ```bash
 sudo systemctl enable --now ssh
 cat /etc/ssh/ssh_host_ed25519_key.pub
 ```
+
+The same API public key goes into `authorized_keys` on all three storage servers. Each storage server has its own host key, which goes into `filesync_known_hosts` on the API server.
 
 After all three servers are ready, follow the [database guide](DATABASE_SERVER_SETUP.md). Then return to [Step 2 of the API guide](API_SERVER_SETUP.md#2-trust-and-test-the-three-storage-servers) to record the host keys and test SFTP.

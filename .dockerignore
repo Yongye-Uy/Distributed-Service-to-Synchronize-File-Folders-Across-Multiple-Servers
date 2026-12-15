@@ -1,7 +1,9 @@
 **
 !server-1-web/
 !server-1-web/**
+server-1-web/.env
 !server-5-coordinator/
 !server-5-coordinator/**
+server-5-coordinator/.env
 !local/
 !local/ssh-fixture.sh

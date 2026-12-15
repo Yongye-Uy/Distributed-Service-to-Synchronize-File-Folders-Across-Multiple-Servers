@@ -1,6 +1,6 @@
 # Mission 2 File Sync · API server (#5)
 
-Use six Ubuntu 24.04 LTS servers on the same private network. The commands assume you sign in as `ubuntu`. Replace the uppercase placeholders with your IP addresses, project repository URL, and passwords before running the commands.
+Use six Ubuntu 24.04 LTS servers on the same private network. The commands assume you sign in as `ubuntu`. Use your servers' private IP addresses and fill in your own passwords.
 
 ## Setup order
 
@@ -81,28 +81,22 @@ sudo install -m 755 coordinator /usr/local/bin/filesync-coordinator
 
 ## 4. Configure and start the API
 
-Paste the database certificate into `db.crt`, then create `api.env`. Paste the hex password from the [database setup](DATABASE_SERVER_SETUP.md) directly into the database URL and generate a separate password for the web admin account. The API creates its database tables and initial admin on first start.
+Paste the certificate from the [database setup](DATABASE_SERVER_SETUP.md) into `db.crt`. Then copy the example to `.env` in the API folder and fill in your settings.
 
 ```bash
-install -d -m 700 ~/.config/filesync
-openssl rand -hex 16
+mkdir -p ~/.config/filesync
 nano ~/.config/filesync/db.crt
-touch ~/.config/filesync/api.env
-chmod 600 ~/.config/filesync/api.env
-nano ~/.config/filesync/api.env
+cd ~/mission2/server-5-coordinator
+cp -i .env.example .env
+chmod 600 .env
+nano .env
 ```
 
-```ini
-HTTP_ADDR='API_PRIVATE_IP:8080'
-DATABASE_URL='postgres://filesync:DB_PASSWORD@DB_PRIVATE_IP:5432/filesync?sslmode=verify-full&sslrootcert=/home/ubuntu/.config/filesync/db.crt'
-SSH_PRIVATE_KEY='/home/ubuntu/.ssh/filesync_storage'
-SSH_KNOWN_HOSTS='/home/ubuntu/.ssh/filesync_known_hosts'
-MAIN_SSH_ADDR='MAIN_PRIVATE_IP:22'
-STANDBY_SSH_ADDR='STANDBY_PRIVATE_IP:22'
-ARCHIVE_SSH_ADDR='ARCHIVE_PRIVATE_IP:22'
-ADMIN_USERNAME='admin'
-ADMIN_PASSWORD='YOUR_INITIAL_ADMIN_PASSWORD'
-```
+- Replace the example private IPs with your servers' IPs. Keep `:8080` in `HTTP_ADDR`. The three `_SSH_IP` fields use port 22 automatically.
+- Put the database password from Server #6 in `PGPASSWORD`. Run `openssl rand -hex 16` to create a separate password for `ADMIN_PASSWORD`. The API creates the first admin when it starts with an empty database.
+- Keep the certificate and SSH paths from the example if you followed the earlier steps. The SSH fields point to files on Server #5.
+
+See [`.env.example`](../server-5-coordinator/.env.example) for the full template. If you cloned to a different folder, use that path in both the service and cron commands below.
 
 Install the service and check the API. A successful health check returns `{"status":"ok"}`.
 
@@ -115,7 +109,7 @@ After=network-online.target
 
 [Service]
 User=ubuntu
-EnvironmentFile=/home/ubuntu/.config/filesync/api.env
+EnvironmentFile=/home/ubuntu/mission2/server-5-coordinator/.env
 ExecStart=/usr/local/bin/filesync-coordinator
 Restart=on-failure
 
@@ -123,7 +117,8 @@ Restart=on-failure
 WantedBy=multi-user.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable --now filesync-api
+sudo systemctl enable filesync-api
+sudo systemctl restart filesync-api
 curl -fsS http://API_PRIVATE_IP:8080/api/health
 ```
 
@@ -133,7 +128,7 @@ Enable replication every three minutes.
 
 ```bash
 sudo tee /etc/cron.d/filesync >/dev/null <<'EOF'
-*/3 * * * * ubuntu set -a && . /home/ubuntu/.config/filesync/api.env && /usr/bin/flock -n /home/ubuntu/.config/filesync/sync.lock /usr/local/bin/filesync-coordinator sync-pending >> /home/ubuntu/.config/filesync/sync.log 2>&1
+*/3 * * * * ubuntu set -a && . /home/ubuntu/mission2/server-5-coordinator/.env && /usr/bin/flock -n /home/ubuntu/.config/filesync/sync.lock /usr/local/bin/filesync-coordinator sync-pending >> /home/ubuntu/.config/filesync/sync.log 2>&1
 EOF
 sudo systemctl enable --now cron
 ```

@@ -16,9 +16,16 @@ import (
 var assets embed.FS
 
 func main() {
-	target, err := url.Parse(os.Getenv("COORDINATOR_URL"))
+	coordinatorURL := os.Getenv("COORDINATOR_URL")
+	if ip := os.Getenv("COORDINATOR_IP"); coordinatorURL == "" && ip != "" {
+		if net.ParseIP(ip) == nil {
+			log.Fatal("COORDINATOR_IP must be an IP address without a port.")
+		}
+		coordinatorURL = "http://" + net.JoinHostPort(ip, "8080")
+	}
+	target, err := url.Parse(coordinatorURL)
 	if err != nil || target.Host == "" || (target.Scheme != "http" && target.Scheme != "https") {
-		log.Fatal("Set COORDINATOR_URL to the coordinator's HTTP(S) URL.")
+		log.Fatal("Set COORDINATOR_IP to the API server's private IP or set COORDINATOR_URL.")
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DialContext = (&net.Dialer{Timeout: 5 * time.Second}).DialContext

@@ -1,6 +1,6 @@
 # Mission 2 File Sync · Web server (#1)
 
-Use Ubuntu 24.04 LTS and sign in as `ubuntu`. Finish the [API setup](API_SERVER_SETUP.md) first. Replace the uppercase placeholders with the API server's private IP and your web domain or public IP as needed.
+Use Ubuntu 24.04 LTS and sign in as `ubuntu`. Finish the [API setup](API_SERVER_SETUP.md) first. Have the API server's private IP and your web domain or public IP ready.
 
 ## 1. Build the web app
 
@@ -16,13 +16,21 @@ sudo install -m 755 web /usr/local/bin/filesync-web
 
 ## 2. Start the web service
 
+In the web folder, copy the example to `.env` and replace `10.0.0.5` with the API server's private IP. The web app uses port 8080 to reach the API. [Web `.env.example`](../server-1-web/.env.example)
+
+```bash
+cd ~/mission2/server-1-web
+cp -i .env.example .env
+nano .env
+```
+
 `/etc/systemd/system/filesync-web.service` is a configuration file you create on Server #1. It tells Ubuntu which program to run, which API address to use, and when to restart the program. [systemd service documentation](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)
 
 ```bash
 sudo nano /etc/systemd/system/filesync-web.service
 ```
 
-Paste this configuration, replace `API_PRIVATE_IP`, and save the file.
+Paste this configuration and save the file. If you cloned to a different folder, use that path in `EnvironmentFile`.
 
 ```ini
 [Unit]
@@ -32,8 +40,7 @@ After=network-online.target
 
 [Service]
 DynamicUser=yes
-Environment=HTTP_ADDR=127.0.0.1:8000
-Environment=COORDINATOR_URL=http://API_PRIVATE_IP:8080
+EnvironmentFile=/home/ubuntu/mission2/server-1-web/.env
 ExecStart=/usr/local/bin/filesync-web
 Restart=on-failure
 
@@ -45,7 +52,8 @@ Reload the service configuration, then start the web app and enable it at boot.
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now filesync-web
+sudo systemctl enable filesync-web
+sudo systemctl restart filesync-web
 curl -fsS http://127.0.0.1:8000/api/health
 ```
 
@@ -83,7 +91,7 @@ Open `https://YOUR_WEB_DOMAIN`.
 
 ### Private demo without a domain
 
-For an SSH-only demo, go straight from Step 2 to the commands below and keep ports 80 and 443 closed. In Server #5's `api.env`, add `SECURE_COOKIE=false` and run `sudo systemctl restart filesync-api`. On your computer, run the following and leave the session open while using `http://127.0.0.1:8000`.
+For an SSH-only demo, go straight from Step 2 to the commands below and keep ports 80 and 443 closed. In Server #5's `~/mission2/server-5-coordinator/.env`, add `SECURE_COOKIE=false` and run `sudo systemctl restart filesync-api`. On your computer, run the following and leave the session open while using `http://127.0.0.1:8000`.
 
 ```bash
 ssh -N -L 127.0.0.1:8000:127.0.0.1:8000 ubuntu@WEB_PUBLIC_IP
