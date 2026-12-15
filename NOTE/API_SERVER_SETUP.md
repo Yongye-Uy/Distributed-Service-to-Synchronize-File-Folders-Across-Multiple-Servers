@@ -68,7 +68,7 @@ sudo apt update
 sudo apt install -y git snapd curl cron openssl
 sudo snap install go --classic
 /snap/bin/go version
-git clone 'YOUR_PROJECT_REPO_URL' ~/mission2
+git clone https://github.com/Yongye-Uy/Distributed-Service-to-Synchronize-File-Folders-Across-Multiple-Servers.git ~/mission2
 cd ~/mission2/server-5-coordinator
 /snap/bin/go build -o coordinator .
 sudo install -m 755 coordinator /usr/local/bin/filesync-coordinator

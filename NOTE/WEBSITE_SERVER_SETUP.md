@@ -8,7 +8,7 @@ Use Ubuntu 24.04 LTS and sign in as `ubuntu`. Finish the [API setup](API_SERVER_
 sudo apt update
 sudo apt install -y git snapd curl
 sudo snap install go --classic
-git clone 'YOUR_PROJECT_REPO_URL' ~/mission2
+git clone https://github.com/Yongye-Uy/Distributed-Service-to-Synchronize-File-Folders-Across-Multiple-Servers.git ~/mission2
 cd ~/mission2/server-1-web
 /snap/bin/go build -o web .
 sudo install -m 755 web /usr/local/bin/filesync-web
