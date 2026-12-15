@@ -59,7 +59,7 @@ curl -fsS http://127.0.0.1:8000/api/health
 
 ## 3. Set up Apache2 and HTTPS
 
-Point your domain's DNS A record to Server #1's public IP and allow incoming TCP ports 80 and 443. Replace `YOUR_WEB_DOMAIN` with your domain name. If you have no domain, use the private demo steps below.
+Point your domain's DNS A record to Server #1's public IP and allow incoming TCP ports 80 and 443. Replace `YOUR_WEB_DOMAIN` with your domain name.
 
 Install Apache2 and forward requests to the web app on `127.0.0.1:8000`. [Apache reverse proxy guide](https://httpd.apache.org/docs/2.4/howto/reverse_proxy.html)
 
@@ -88,16 +88,6 @@ curl -fsS https://YOUR_WEB_DOMAIN/api/health
 ```
 
 Open `https://YOUR_WEB_DOMAIN`.
-
-### Private demo without a domain
-
-For an SSH-only demo, go straight from Step 2 to the commands below and keep ports 80 and 443 closed. In Server #5's `~/mission2/server-5-coordinator/.env`, add `SECURE_COOKIE=false` and run `sudo systemctl restart filesync-api`. On your computer, run the following and leave the session open while using `http://127.0.0.1:8000`.
-
-```bash
-ssh -N -L 127.0.0.1:8000:127.0.0.1:8000 ubuntu@WEB_PUBLIC_IP
-```
-
-Remove `SECURE_COOKIE=false` and restart the API before switching the demo to public HTTPS.
 
 ## 4. Test file sync
 

@@ -33,9 +33,9 @@ cat ~/.ssh/filesync_storage.pub
 
 Copy the printed line starting with `ssh-ed25519` for the [storage setup](STORAGE_SERVER_SETUP.md). The `.pub` file is the public key you share. Keep the private key `~/.ssh/filesync_storage` on Server #5.
 
-## 2. Trust and test the three storage servers
+## 2. Save the storage server host keys
 
-On Server #5, open `filesync_known_hosts`. This file lets the API recognize each storage server. Use the host keys you copied while signed in to the storage servers.
+In `.env`, the storage IPs tell the API where to connect. The API's private SSH key lets it sign in. Each storage server's host key lets the API verify that it reached the right server. Save those three host keys once. [OpenSSH host key format](https://man.openbsd.org/sshd.8#SSH_KNOWN_HOSTS_FILE_FORMAT)
 
 ```bash
 nano ~/.ssh/filesync_known_hosts
@@ -49,28 +49,13 @@ STANDBY_PRIVATE_IP ssh-ed25519 STANDBY_HOST_KEY
 ARCHIVE_PRIVATE_IP ssh-ed25519 ARCHIVE_HOST_KEY
 ```
 
-From Server #5, test one storage server at a time. Replace `STORAGE_PRIVATE_IP` with Main's private IP first, then repeat for Standby and Archive. The command uses the API's private key and checks the server against the trusted host list. [SFTP command reference](https://man.openbsd.org/sftp.1)
-
-```bash
-sftp -i ~/.ssh/filesync_storage -o IdentitiesOnly=yes -o BatchMode=yes \
-  -o UserKnownHostsFile="$HOME/.ssh/filesync_known_hosts" \
-  -o StrictHostKeyChecking=yes file-sync@STORAGE_PRIVATE_IP
-```
-
-When you see the `sftp>` prompt, run these two commands. A new storage directory can be empty.
-
-```text
-ls /var/file-sync
-exit
-```
-
 ## 3. Build the API
 
 Install Go and build the coordinator. Use your Mission 2 repository URL. If you already copied the project to the server, use that directory for the build. [Go installation on Ubuntu](https://ubuntu.com/developers/docs/howto/go-setup/)
 
 ```bash
 sudo apt update
-sudo apt install -y git snapd curl cron
+sudo apt install -y git snapd curl
 sudo snap install go --classic
 /snap/bin/go version
 git clone https://github.com/Yongye-Uy/Distributed-Service-to-Synchronize-File-Folders-Across-Multiple-Servers.git ~/mission2
@@ -95,8 +80,6 @@ nano .env
 3. Choose a separate password of at least 10 characters for `ADMIN_PASSWORD`. Use it with `ADMIN_USERNAME` to sign into the website. Put both passwords inside the single quotes in the template and choose passwords without single quotes.
 
 Keep the SSH paths as shown if you followed Steps 1 and 2. Save with **Ctrl+O**, **Enter**, then **Ctrl+X**.
-
-This private-network setup requires encryption. To verify the database server's identity, PostgreSQL supports `PGSSLMODE=verify-full` with a trusted certificate. [PostgreSQL TLS modes](https://www.postgresql.org/docs/16/libpq-ssl.html)
 
 Open the service file. This tells Ubuntu to start the API using your `.env`.
 
@@ -131,28 +114,12 @@ sudo systemctl restart filesync-api
 curl -fsS http://API_PRIVATE_IP:8080/api/health
 ```
 
-## 5. Schedule replication
+The API syncs pending files every three minutes while it runs. If you set up `/etc/cron.d/filesync` using the old guide, move that file out of `/etc/cron.d` after updating the API.
 
-Open the schedule file for replication.
-
-```bash
-mkdir -p ~/.config/filesync
-sudo nano /etc/cron.d/filesync
-```
-
-Paste this line and save the file. Use the same `.env` path as in the API service.
-
-```cron
-*/3 * * * * ubuntu set -a && . /home/ubuntu/mission2/server-5-coordinator/.env && /usr/bin/flock -n /home/ubuntu/.config/filesync/sync.lock /usr/local/bin/filesync-coordinator sync-pending >> /home/ubuntu/.config/filesync/sync.log 2>&1
-```
-
-```bash
-sudo systemctl enable --now cron
-```
+After setting up the website, open **Servers** as an admin and check that Main, Standby, and Archive show **Online**.
 
 ## Check the logs
 
 ```bash
 sudo journalctl -u filesync-api -n 30 --no-pager
-tail -n 30 ~/.config/filesync/sync.log
 ```

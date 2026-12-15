@@ -492,7 +492,7 @@ function renderServers() {
   list.replaceChildren(...cards);
   for (const tree of list.querySelectorAll(".server-tree")) tree.scrollTop = Number(tree.dataset.scroll || 0);
   const time = (date) => new Date(date).toLocaleTimeString();
-  get("scan-time").textContent = "Checked " + time(inventory.checked) + " · Next cron run " + time(inventory.nextSync);
+  get("scan-time").textContent = "Checked " + time(inventory.checked) + " · Next sync " + time(inventory.nextSync);
 }
 
 let scanning = false;
@@ -780,7 +780,7 @@ get("sync").addEventListener("click", () => perform(async () => {
     if (!owner) return;
     const result = await api("/drives/" + owner + "/sync", { method: "POST" });
     const complete = storageRoles.every((role) => result.replicas[role] === "Up to date");
-    notice(complete ? "Drive synced. Storage copies are up to date." : "Some copies are pending. The next cron run will retry.");
+    notice(complete ? "Drive synced. Storage copies are up to date." : "Some copies are pending. The next scheduled sync will retry.");
     await scanServers();
     return;
   }

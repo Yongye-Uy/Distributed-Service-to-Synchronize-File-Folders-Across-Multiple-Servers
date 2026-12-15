@@ -134,6 +134,6 @@ func (a *app) servers(w http.ResponseWriter, r *http.Request, user account) {
 	now := time.Now().UTC()
 	reply(w, 200, map[string]any{
 		"servers": servers, "checked": now,
-		"nextSync": now.Truncate(3 * time.Minute).Add(3 * time.Minute),
+		"nextSync": nextSync(now),
 	})
 }

@@ -33,7 +33,7 @@ The named volumes retain the database, SSH keys, and stored files when the conta
 ## Demo checklist
 
 1. Create accounts for two members. Sign in as each and create **Private folder**. Both names are accepted because the folders have separate owners. An admin can select either drive and see its owner in the table.
-2. Upload a file. Check that Main holds it immediately and Standby and Archive show **Queued**. Wait for the next cron run and check the copies on all three servers.
+2. Upload a file. Check that Main holds it immediately and Standby and Archive show **Queued**. Wait for the next scheduled sync and check the copies on all three servers.
 3. Delete the file. Verify it disappears from Main and Standby. Download a saved copy from Archive to verify that it remains readable.
 4. Upload another file and click **Sync now** before the next scheduled run. Verify the new file reaches Standby and Archive immediately. The first file stays deleted from the live drive.
 5. Select **Restore version** on an archive row. The selected version becomes current and the number of archive versions stays the same.
@@ -46,24 +46,23 @@ docker compose exec standby find /var/file-sync/users
 docker compose exec archive find /var/file-sync/users
 ```
 
-Main and standby keep the current file at `users/<owner-id>/<folder>/<filename>`. Archive versions use `users/<owner-id>/<folder>/.versions/<file-id>/<version>/<filename>`. For an outage demo, run `docker compose stop standby`, upload a file and click **Sync now**. Run `docker compose start standby` and let the next cron job retry the pending upload.
+Main and standby keep the current file at `users/<owner-id>/<folder>/<filename>`. Archive versions use `users/<owner-id>/<folder>/.versions/<file-id>/<version>/<filename>`. For an outage demo, run `docker compose stop standby`, upload a file and click **Sync now**. Run `docker compose start standby` and let the next scheduled sync retry the pending upload.
 
 ### Three-minute schedule
 
-The local coordinator container starts BusyBox crond. Every third minute on the clock (for example 10:00, 10:03, 10:06), it runs `coordinator sync-pending` for drives with queued changes. **Sync now** runs the same replication logic immediately for the selected drive. The next scheduled time stays on the clock. Check the installed job and its output with these commands.
+The coordinator syncs drives with queued changes every third minute on the clock, for example 10:00, 10:03, and 10:06. **Sync now** runs replication immediately for the selected drive. Check scheduled sync output with this command.
 
 ```sh
-docker compose exec coordinator crontab -l
 docker compose logs -f coordinator
 ```
 
-Folder creation still creates directories on all three servers immediately. File uploads and text files go to Main first. The database retains pending bytes so that replacing or deleting an upload before cron runs still preserves each version for Archive. Standby receives only the current live file. Use **Archive → Restore** to bring a deleted file back.
+Folder creation creates directories on all three servers immediately. File uploads and text files go to Main first. The database retains pending bytes so that replacing or deleting an upload before the scheduled sync still preserves each version for Archive. Standby receives only the current live file. Use **Archive → Restore** to bring a deleted file back.
 
 ### Compare the three servers as an administrator
 
-Open **Servers** to inspect the storage directories directly over SFTP. Open a username folder to reveal **Sync now** for that owner. Open a folder in any column to compare the same location across all three servers. Select a file to see its physical path and saved versions. **Refresh** only reads the directories. The page also refreshes every 10 seconds while visible and shows the next scheduled cron time.
+Open **Servers** to inspect the storage directories directly over SFTP. Open a username folder to reveal **Sync now** for that owner. Open a folder in any column to compare the same location across all three servers. Select a file to see its physical path and saved versions. **Refresh** only reads the directories. The page also refreshes every 10 seconds while visible and shows the next scheduled sync time.
 
-For a live demo, upload a file just after a scheduled run, then open **Servers**. Point out the Main copy, wait for cron, and check the Standby and Archive paths. Repeat with a second upload and use **Sync now** to demonstrate immediate replication. Archive stores each version under `.versions/<file-id>/<version>/`. The explorer groups these versions under the original filename and counts user-visible folders.
+For a live demo, upload a file just after a scheduled run, then open **Servers**. Point out the Main copy, wait for the next sync, and check the Standby and Archive paths. Repeat with a second upload and use **Sync now** to demonstrate immediate replication. Archive stores each version under `.versions/<file-id>/<version>/`. The explorer groups these versions under the original filename and counts user-visible folders.
 
 ## Deploy on AWS without Docker
 
@@ -99,7 +98,7 @@ Read each storage server's `/etc/ssh/ssh_host_ed25519_key.pub` through its authe
 
 ### Server 5 · Coordinator
 
-Follow the [API setup guide](NOTE/API_SERVER_SETUP.md) to build the coordinator, start the service, and schedule replication every three minutes. The API service and cron both read `server-5-coordinator/.env`. Copy [the example](server-5-coordinator/.env.example) to get the database, storage, and SSH settings.
+Follow the [API setup guide](NOTE/API_SERVER_SETUP.md) to build and start the coordinator. Copy [the example](server-5-coordinator/.env.example) to `server-5-coordinator/.env` and fill in the database, storage, and SSH settings. The coordinator schedules replication when it starts.
 
 The default SSH username is `file-sync` and the default root is `/var/file-sync`. Set `MAIN_SSH_USER`, `STANDBY_SSH_USER`, or `ARCHIVE_SSH_USER` to use different accounts, and the corresponding `*_STORAGE_ROOT` to use different directories.
 

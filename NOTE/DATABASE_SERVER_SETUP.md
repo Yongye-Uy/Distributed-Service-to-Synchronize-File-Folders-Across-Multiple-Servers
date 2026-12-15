@@ -12,14 +12,17 @@ sudo apt install -y postgresql-16
 sudo -u postgres psql
 ```
 
-Paste these lines one at a time. When `\password` asks, enter a strong password for the `filesync` database user and type it again to confirm. Save it for `PGPASSWORD` on the API server.
+Run these lines in `psql`. The `\password filesync` command sets the password for the `filesync` login. Enter it twice when prompted, then save it for `PGPASSWORD` on the API server. [PostgreSQL password command](https://www.postgresql.org/docs/16/app-psql.html)
 
 ```sql
 CREATE ROLE filesync LOGIN;
 \password filesync
 CREATE DATABASE filesync OWNER filesync;
+\l filesync
 \q
 ```
+
+`OWNER filesync` gives that login ownership of its database so the API can create tables. The `\l filesync` command shows the owner. A separate database grant is redundant. The local `sudo -u postgres psql` command uses Ubuntu's OS account authentication. [PostgreSQL privileges](https://www.postgresql.org/docs/16/ddl-priv.html)
 
 ## 2. Allow the API server to connect
 
@@ -50,4 +53,4 @@ sudo systemctl restart postgresql
 pg_isready -h DB_PRIVATE_IP -p 5432
 ```
 
-When `pg_isready` says **accepting connections**, continue with the [API setup](API_SERVER_SETUP.md#2-trust-and-test-the-three-storage-servers). The API runs the [SQL migration files](../server-5-coordinator/migrations) on startup to create or update the tables.
+When `pg_isready` says **accepting connections**, continue with the [API setup](API_SERVER_SETUP.md#2-save-the-storage-server-host-keys). The API runs the [SQL migration files](../server-5-coordinator/migrations) on startup to create or update the tables.

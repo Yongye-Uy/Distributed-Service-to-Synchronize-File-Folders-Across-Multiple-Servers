@@ -243,7 +243,7 @@ type syncReport struct {
 }
 
 // Apply only the changed entry. A folder creation, delete or restore must never
-// flush other uploads that are waiting for the next cron run.
+// flush other uploads that are waiting for the next scheduled sync.
 func (a *app) applyChange(ctx context.Context, owner, id int) (*syncReport, error) {
 	tx, err := a.db.Begin(ctx)
 	if err != nil {
@@ -480,13 +480,36 @@ func (a *app) fileVersion(ctx context.Context, owner, id, number int, restore bo
 	return e, nil, tx.Commit(ctx)
 }
 
+func nextSync(now time.Time) time.Time {
+	const interval = 3 * time.Minute
+	return now.Truncate(interval).Add(interval)
+}
+
+func (a *app) scheduleSync(ctx context.Context) {
+	for {
+		timer := time.NewTimer(time.Until(nextSync(time.Now())))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		if err := a.syncPending(ctx); err != nil && ctx.Err() == nil {
+			a.logger.Printf("Scheduled sync: %v", err)
+		}
+	}
+}
+
 func (a *app) syncPending(ctx context.Context) error {
 	ids, err := a.driveIDs(ctx, true)
 	if err != nil {
 		return err
 	}
-	a.logger.Printf("Cron sync: %d pending drives", len(ids))
+	a.logger.Printf("Sync: %d pending drives", len(ids))
 	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		timeout, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		report, err := a.syncDrive(timeout, id)
 		cancel()

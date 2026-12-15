@@ -18,8 +18,7 @@ ENTRYPOINT ["/usr/local/bin/web"]
 
 FROM alpine:3.22 AS coordinator
 COPY --from=coordinator-build /out/coordinator /usr/local/bin/coordinator
-RUN echo '*/3 * * * * /usr/local/bin/coordinator sync-pending >> /proc/1/fd/1 2>&1' > /etc/crontabs/root
-ENTRYPOINT ["/bin/sh", "-c", "crond -b -l 8 && exec /usr/local/bin/coordinator"]
+ENTRYPOINT ["/usr/local/bin/coordinator"]
 
 FROM alpine:3.22 AS ssh-fixture
 RUN apk add --no-cache openssh-server openssh-keygen \
