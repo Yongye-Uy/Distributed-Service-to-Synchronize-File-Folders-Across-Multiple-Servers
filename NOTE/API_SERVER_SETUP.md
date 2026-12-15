@@ -70,7 +70,7 @@ Install Go and build the coordinator. Use your Mission 2 repository URL. If you 
 
 ```bash
 sudo apt update
-sudo apt install -y git snapd curl cron openssl
+sudo apt install -y git snapd curl cron
 sudo snap install go --classic
 /snap/bin/go version
 git clone https://github.com/Yongye-Uy/Distributed-Service-to-Synchronize-File-Folders-Across-Multiple-Servers.git ~/mission2
@@ -81,27 +81,32 @@ sudo install -m 755 coordinator /usr/local/bin/filesync-coordinator
 
 ## 4. Configure and start the API
 
-Paste the certificate from the [database setup](DATABASE_SERVER_SETUP.md) into `db.crt`. Then copy the example to `.env` in the API folder and fill in your settings.
+Copy the [example](../server-5-coordinator/.env.example) to `.env` in the API folder and open it.
 
 ```bash
-mkdir -p ~/.config/filesync
-nano ~/.config/filesync/db.crt
 cd ~/mission2/server-5-coordinator
 cp -i .env.example .env
 chmod 600 .env
 nano .env
 ```
 
-- Replace the example private IPs with your servers' IPs. Keep `:8080` in `HTTP_ADDR`. The three `_SSH_IP` fields use port 22 automatically.
-- Put the database password from Server #6 in `PGPASSWORD`. Run `openssl rand -hex 16` to create a separate password for `ADMIN_PASSWORD`. The API creates the first admin when it starts with an empty database.
-- Keep the certificate and SSH paths from the example if you followed the earlier steps. The SSH fields point to files on Server #5.
+1. Replace the example IPs with your servers' private IPs. Keep `:8080` in `HTTP_ADDR`.
+2. Put the password you created for PostgreSQL's `filesync` user in `PGPASSWORD`. Leave `PGSSLMODE=require` for Ubuntu's built-in TLS on the private network.
+3. Choose a separate password of at least 10 characters for `ADMIN_PASSWORD`. Use it with `ADMIN_USERNAME` to sign into the website. Put both passwords inside the single quotes in the template and choose passwords without single quotes.
 
-See [`.env.example`](../server-5-coordinator/.env.example) for the full template. If you cloned to a different folder, use that path in both the service and cron commands below.
+Keep the SSH paths as shown if you followed Steps 1 and 2. Save with **Ctrl+O**, **Enter**, then **Ctrl+X**.
 
-Install the service and check the API. A successful health check returns `{"status":"ok"}`.
+This private-network setup requires encryption. To verify the database server's identity, PostgreSQL supports `PGSSLMODE=verify-full` with a trusted certificate. [PostgreSQL TLS modes](https://www.postgresql.org/docs/16/libpq-ssl.html)
+
+Open the service file. This tells Ubuntu to start the API using your `.env`.
 
 ```bash
-sudo tee /etc/systemd/system/filesync-api.service >/dev/null <<'EOF'
+sudo nano /etc/systemd/system/filesync-api.service
+```
+
+Paste the following and save. If you cloned the repo somewhere else, use that path for `EnvironmentFile`.
+
+```ini
 [Unit]
 Description=File Sync API
 Wants=network-online.target
@@ -115,7 +120,11 @@ Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target
-EOF
+```
+
+Start the API. It runs the SQL migrations and creates the first website admin automatically. Replace `API_PRIVATE_IP` in the last command. A successful health check returns `{"status":"ok"}`.
+
+```bash
 sudo systemctl daemon-reload
 sudo systemctl enable filesync-api
 sudo systemctl restart filesync-api
@@ -124,12 +133,20 @@ curl -fsS http://API_PRIVATE_IP:8080/api/health
 
 ## 5. Schedule replication
 
-Enable replication every three minutes.
+Open the schedule file for replication.
 
 ```bash
-sudo tee /etc/cron.d/filesync >/dev/null <<'EOF'
+mkdir -p ~/.config/filesync
+sudo nano /etc/cron.d/filesync
+```
+
+Paste this line and save the file. Use the same `.env` path as in the API service.
+
+```cron
 */3 * * * * ubuntu set -a && . /home/ubuntu/mission2/server-5-coordinator/.env && /usr/bin/flock -n /home/ubuntu/.config/filesync/sync.lock /usr/local/bin/filesync-coordinator sync-pending >> /home/ubuntu/.config/filesync/sync.log 2>&1
-EOF
+```
+
+```bash
 sudo systemctl enable --now cron
 ```
 

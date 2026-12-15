@@ -8,6 +8,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type storedItem struct {
@@ -15,6 +17,7 @@ type storedItem struct {
 	Folder   bool      `json:"folder"`
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
+	EntryID  int       `json:"entryId,omitempty"`
 }
 
 type inventory struct {
@@ -55,6 +58,29 @@ func (r *remote) inventory() ([]storedItem, error) {
 	return items, nil
 }
 
+func (a *app) liveFileIDs(ctx context.Context) (map[string]int, error) {
+	rows, err := a.db.Query(ctx, `WITH RECURSIVE tree AS (
+		SELECT id, owner_id, folder, owner_id || '/' || name AS relative_path
+		FROM entries WHERE parent_id IS NULL AND NOT deleted
+		UNION ALL
+		SELECT e.id, e.owner_id, e.folder, t.relative_path || '/' || e.name
+		FROM entries e JOIN tree t ON e.parent_id=t.id AND e.owner_id=t.owner_id
+		WHERE NOT e.deleted
+	)
+	SELECT relative_path, id FROM tree WHERE NOT folder`)
+	if err != nil {
+		return nil, err
+	}
+	fileIDs := make(map[string]int)
+	var relativePath string
+	var entryID int
+	_, err = pgx.ForEachRow(rows, []any{&relativePath, &entryID}, func() error {
+		fileIDs[relativePath] = entryID
+		return nil
+	})
+	return fileIDs, err
+}
+
 func (a *app) servers(w http.ResponseWriter, r *http.Request, user account) {
 	if !user.Admin {
 		problem(w, http.StatusForbidden, "Only administrators can inspect storage servers.")
@@ -62,6 +88,11 @@ func (a *app) servers(w http.ResponseWriter, r *http.Request, user account) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
+	fileIDs, err := a.liveFileIDs(ctx)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
 	type result struct {
 		role      string
 		inventory inventory
@@ -83,6 +114,14 @@ func (a *app) servers(w http.ResponseWriter, r *http.Request, user account) {
 				a.logger.Printf("List %s: %v", role, err)
 				data.Status = "Scan failed"
 				return
+			}
+			if role != "archive" {
+				for i := range data.Items {
+					item := &data.Items[i]
+					if !item.Folder {
+						item.EntryID = fileIDs[item.Path]
+					}
+				}
 			}
 			data.Status = "Online"
 		}()

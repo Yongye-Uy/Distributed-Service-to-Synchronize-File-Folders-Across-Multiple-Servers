@@ -55,7 +55,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /api/drives/{owner}/entries", a.drive(false, a.entries))
 	mux.HandleFunc("POST /api/drives/{owner}/folders", a.drive(true, a.folder))
 	mux.HandleFunc("PUT /api/drives/{owner}/files", a.drive(true, a.upload))
-	mux.HandleFunc("DELETE /api/drives/{owner}/files/{id}", a.drive(true, a.delete))
+	mux.HandleFunc("DELETE /api/drives/{owner}/files/{id}", a.drive(false, a.delete))
 	mux.HandleFunc("GET /api/drives/{owner}/files/{id}", a.drive(false, a.download))
 	mux.HandleFunc("GET /api/drives/{owner}/history", a.drive(false, a.history))
 	mux.HandleFunc("POST /api/drives/{owner}/files/{id}/restore/{version}", a.drive(false, a.restore))

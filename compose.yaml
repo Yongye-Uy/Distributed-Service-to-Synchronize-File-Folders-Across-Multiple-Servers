@@ -33,7 +33,11 @@ services:
       target: coordinator
     environment:
       HTTP_ADDR: 0.0.0.0:8080
-      DATABASE_URL: postgres://filesync:local-db-password@database:5432/filesync?sslmode=disable
+      PGHOST: database
+      PGDATABASE: filesync
+      PGUSER: filesync
+      PGPASSWORD: local-db-password
+      PGSSLMODE: disable
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin-1234}
       SECURE_COOKIE: "false"

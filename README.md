@@ -19,7 +19,7 @@ From the project root, start the six services. Compose also runs a one-time fixt
 docker compose up --build -d --wait
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The default local login is **admin** with password **admin-1234**. Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in the shell before starting with an empty database to change the initial login. The coordinator applies its migrations and seeds the first administrator on startup.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The default local login is **admin** with password **admin-1234**. To choose a different first login, set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in a `.env` beside `compose.yaml` before the first start with an empty database. Compose supplies the local database and SSH settings. The coordinator applies its migrations and creates the first administrator on startup.
 
 On **Users**, administrators can see accounts, open each drive, and view storage totals. Select **Create account** and enter a username such as `User 1`, an eight-character password, and its confirmation. The username identifies the drive and is used to sign in. The web page loads Bootstrap and Bootstrap Icons from jsDelivr.
 
@@ -71,15 +71,7 @@ Put the instances in one region and use their private addresses for app-to-app t
 
 ### Server 6 · PostgreSQL
 
-Create a dedicated login and an empty database owned by that login. Run the following in `psql` as a PostgreSQL administrator. The password prompt avoids putting the password into SQL history.
-
-```sql
-CREATE ROLE filesync LOGIN;
-\password filesync
-CREATE DATABASE filesync OWNER filesync;
-```
-
-Listen on the database's private interface and allow the coordinator's private address for this database and login in `pg_hba.conf`. The coordinator applies the [embedded migrations](server-5-coordinator/migrations) using its database login, which needs permission to create tables.
+Follow the [database setup guide](NOTE/DATABASE_SERVER_SETUP.md) to create the `filesync` database and its password login. The coordinator applies the [SQL migrations](server-5-coordinator/migrations) at startup.
 
 ### Servers 2–4 · OpenSSH storage
 

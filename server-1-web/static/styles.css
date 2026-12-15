@@ -157,8 +157,8 @@ dialog::backdrop { background: #13244488; }
 .server-folder .bi, .server-file summary > i:first-child { font-size: 1.6rem; line-height: 1; }
 .server-file summary > i:last-child { margin-left: auto; font-size: .75rem; color: var(--muted); }
 .server-file summary > span { flex: 1; min-width: 0; }
-.server-file summary:has(.server-restore) { gap: .45rem; }
-.server-file .server-restore { flex-shrink: 0; font-size: .8rem; }
+.server-file summary:has(.server-action) { gap: .45rem; }
+.server-file .server-action { flex-shrink: 0; font-size: .8rem; }
 .server-file[open] summary > i:last-child { transform: rotate(180deg); }
 .server-file small { display: block; color: var(--muted); font-weight: 400; }
 .copy-info { padding: .5rem .75rem; border-left: 2px solid #d3e2f9; margin: .35rem .7rem .75rem; }

@@ -4,16 +4,15 @@ Use Ubuntu 24.04 LTS and sign in as `ubuntu`. Replace `DB_PRIVATE_IP` with this 
 
 ## 1. Install PostgreSQL and create the database
 
-Install PostgreSQL 16 and generate a database password. Keep the generated value for the [API setup](API_SERVER_SETUP.md#4-configure-and-start-the-api).
+Install PostgreSQL and open its terminal.
 
 ```bash
 sudo apt update
-sudo apt install -y postgresql-16 openssl
-openssl rand -hex 24
+sudo apt install -y postgresql-16
 sudo -u postgres psql
 ```
 
-Run the following inside `psql`. Enter the generated password twice when prompted.
+Paste these lines one at a time. When `\password` asks, enter a strong password for the `filesync` database user and type it again to confirm. Save it for `PGPASSWORD` on the API server.
 
 ```sql
 CREATE ROLE filesync LOGIN;
@@ -22,19 +21,9 @@ CREATE DATABASE filesync OWNER filesync;
 \q
 ```
 
-## 2. Configure database access
+## 2. Allow the API server to connect
 
-Run this command on Server #6 to create both TLS files for the database's private IP. TLS encrypts the connection between the API and PostgreSQL.
-
-```bash
-sudo -u postgres openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 365 \
-  -subj '/CN=filesync-db' -addext 'subjectAltName=IP:DB_PRIVATE_IP' \
-  -keyout /var/lib/postgresql/filesync-db.key \
-  -out /var/lib/postgresql/filesync-db.crt
-sudo chmod 600 /var/lib/postgresql/filesync-db.key
-```
-
-Open `postgresql.conf`. Add these settings at the end of the file.
+Open `postgresql.conf` and add the line below at the end. Replace `DB_PRIVATE_IP` with this server's private IP. In Nano, press **Ctrl+O**, **Enter**, then **Ctrl+X** to save and exit.
 
 ```bash
 sudo nano /etc/postgresql/16/main/postgresql.conf
@@ -42,15 +31,9 @@ sudo nano /etc/postgresql/16/main/postgresql.conf
 
 ```ini
 listen_addresses = 'localhost,DB_PRIVATE_IP'
-ssl = on
-ssl_cert_file = '/var/lib/postgresql/filesync-db.crt'
-ssl_key_file = '/var/lib/postgresql/filesync-db.key'
 ```
 
-- `ssl_cert_file` points to the public certificate. The API uses a copy of this file to verify the database's identity.
-- `ssl_key_file` points to the matching private key. PostgreSQL uses it to prove its identity. Keep it on Server #6.
-
-Open `pg_hba.conf` and add the rule below at the end. It allows the coordinator to log in over TLS. [PostgreSQL TLS documentation](https://www.postgresql.org/docs/16/ssl-tcp.html)
+Open `pg_hba.conf` and add this line at the end. Replace `API_PRIVATE_IP` with Server #5's private IP. The rule allows the API server to sign in with the `filesync` password over Ubuntu's built-in TLS. [Ubuntu PostgreSQL setup](https://ubuntu.com/server/docs/install-and-configure-postgresql/)
 
 ```bash
 sudo nano /etc/postgresql/16/main/pg_hba.conf
@@ -60,15 +43,11 @@ sudo nano /etc/postgresql/16/main/pg_hba.conf
 hostssl filesync filesync API_PRIVATE_IP/32 scram-sha-256
 ```
 
-## 3. Start PostgreSQL and copy its certificate
+## 3. Restart PostgreSQL and check it
 
 ```bash
-sudo systemctl enable postgresql
 sudo systemctl restart postgresql
 pg_isready -h DB_PRIVATE_IP -p 5432
-sudo cat /var/lib/postgresql/filesync-db.crt
 ```
 
-Copy the complete certificate, including the `BEGIN CERTIFICATE` and `END CERTIFICATE` lines, for the API setup.
-
-Continue with the [API setup](API_SERVER_SETUP.md#2-trust-and-test-the-three-storage-servers) once the three storage servers are ready.
+When `pg_isready` says **accepting connections**, continue with the [API setup](API_SERVER_SETUP.md#2-trust-and-test-the-three-storage-servers). The API runs the [SQL migration files](../server-5-coordinator/migrations) on startup to create or update the tables.

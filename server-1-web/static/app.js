@@ -179,9 +179,9 @@ function displayStatus() {
   }
 }
 
-function updateReplication(result, successMessage) {
-  statusByDrive.set(state.owner, result.replicas);
-  const drive = state.drives.find((item) => item.id === state.owner);
+function updateReplication(result, successMessage, owner = state.owner) {
+  statusByDrive.set(owner, result.replicas);
+  const drive = state.drives.find((item) => item.id === owner);
   if (drive) {
     drive.counts = { ...drive.counts, ...result.counts };
     drive.replicas = result.replicas;
@@ -195,7 +195,7 @@ function updateReplication(result, successMessage) {
   } else {
     notice("Some copies are pending. File Sync will retry at the next 3-minute sync.");
   }
-  if (!complete) queuedNoticeOwner = state.owner;
+  if (!complete) queuedNoticeOwner = owner;
 }
 
 function bytes(size) {
@@ -357,7 +357,7 @@ function folderContents(server, role, owners) {
     }
     const relative = logical.slice(prefix.length);
     const name = relative.split("/").at(-1);
-    const label = owners.get(logical) || name;
+    const label = owners.get(logical)?.username || name;
     if (item.folder) folders++;
     else files++;
     if (search ? !matchesSearch(label) : relative.includes("/")) continue;
@@ -423,8 +423,17 @@ function serverEntry(item, root, expanded, owner) {
       event.preventDefault();
       restoreServerFile(item, owner);
     }, "Restore");
-    restore.className = "btn btn-sm btn-outline-primary server-restore";
+    restore.className = "btn btn-sm btn-outline-primary server-action";
     summary.append(restore);
+  }
+  if (owner && item.copies[0].entryId) {
+    const remove = action("Delete " + item.label, "trash", (event) => {
+      event.preventDefault();
+      const name = owner.username + "/" + item.path.slice(item.path.indexOf("/") + 1);
+      deleteDialog({ id: item.copies[0].entryId, name }, owner.id);
+    }, "Delete");
+    remove.className = "btn btn-sm btn-outline-danger server-action";
+    summary.append(remove);
   }
   summary.append(icon("chevron-down"));
   file.append(summary);
@@ -443,7 +452,7 @@ function renderServers() {
   const selected = get("server-owner").value;
   get("sync").hidden = !selected;
   if (!inventory) return;
-  const owners = new Map(state.drives.map((drive) => [String(drive.id), drive.username]));
+  const owners = new Map(state.drives.map((drive) => [String(drive.id), drive]));
   const titles = { main: "Main #2", standby: "Standby #3", archive: "Archive #4" };
   const list = get("server-list");
 
@@ -468,7 +477,7 @@ function renderServers() {
     const previous = list.dataset.path === serverPath ? list.querySelector('[data-role="' + role + '"] .server-tree') : null;
     const expanded = new Set([...(previous?.querySelectorAll("details[open]") || [])].map((node) => node.dataset.key));
     for (const item of items) {
-      const owner = role === "archive" && state.drives.find((drive) => String(drive.id) === item.path.split("/")[0]);
+      const owner = owners.get(item.path.split("/")[0]);
       tree.append(serverEntry(item, server.root, expanded, owner));
     }
     if (previous) tree.dataset.scroll = previous.scrollTop;
@@ -687,11 +696,12 @@ async function saveFile(name, data) {
   return api(driveURL("/files?") + query, { method: "PUT", body: data });
 }
 
-function deleteDialog(item) {
+function deleteDialog(item, owner = state.owner) {
   dialog("Delete file", "Delete", [element("p", "mb-0", "Remove “" + item.name + "” from Main and Standby? Saved versions remain available in Archive after sync.")], async () => {
-    const result = await api(driveURL("/files/" + item.id), { method: "DELETE" });
-    updateReplication(result, "Removed from Main and Standby.");
-    await loadView();
+    const result = await api("/drives/" + owner + "/files/" + item.id, { method: "DELETE" });
+    updateReplication(result, "Removed from Main and Standby.", owner);
+    if (state.view === "servers") await scanServers();
+    else await loadView();
   });
 }
 
