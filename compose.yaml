@@ -1,0 +1,114 @@
+name: mission2-file-sync
+
+x-storage: &storage
+  image: mission2-ssh-fixture
+  pull_policy: never
+  command: [serve]
+  depends_on:
+    ssh-init:
+      condition: service_completed_successfully
+  healthcheck:
+    test: [CMD, nc, -z, 127.0.0.1, "22"]
+    interval: 2s
+    timeout: 2s
+    retries: 15
+
+services:
+  web:
+    build:
+      context: .
+      target: web
+    environment:
+      COORDINATOR_URL: http://coordinator:8080
+      HTTP_ADDR: 0.0.0.0:8000
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      coordinator:
+        condition: service_healthy
+
+  coordinator:
+    build:
+      context: .
+      target: coordinator
+    environment:
+      HTTP_ADDR: 0.0.0.0:8080
+      DATABASE_URL: postgres://filesync:local-db-password@database:5432/filesync?sslmode=disable
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin-1234}
+      SECURE_COOKIE: "false"
+      SSH_PRIVATE_KEY: /keys/storage_key
+      SSH_KNOWN_HOSTS: /keys/known_hosts
+      MAIN_SSH_ADDR: main:22
+      STANDBY_SSH_ADDR: standby:22
+      ARCHIVE_SSH_ADDR: archive:22
+    volumes:
+      - coordinator-keys:/keys:ro
+    depends_on:
+      database:
+        condition: service_healthy
+      main:
+        condition: service_healthy
+      standby:
+        condition: service_healthy
+      archive:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/api/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: filesync
+      POSTGRES_PASSWORD: local-db-password
+      POSTGRES_DB: filesync
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, filesync, -d, filesync]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+
+  ssh-init:
+    image: mission2-ssh-fixture
+    build:
+      context: .
+      target: ssh-fixture
+    command: [init]
+    volumes:
+      - coordinator-keys:/coordinator
+      - main-keys:/nodes/main
+      - standby-keys:/nodes/standby
+      - archive-keys:/nodes/archive
+
+  main:
+    <<: *storage
+    volumes:
+      - main-keys:/keys:ro
+      - main-data:/var/file-sync
+
+  standby:
+    <<: *storage
+    volumes:
+      - standby-keys:/keys:ro
+      - standby-data:/var/file-sync
+
+  archive:
+    <<: *storage
+    volumes:
+      - archive-keys:/keys:ro
+      - archive-data:/var/file-sync
+
+volumes:
+  database:
+  coordinator-keys:
+  main-keys:
+  standby-keys:
+  archive-keys:
+  main-data:
+  standby-data:
+  archive-data:

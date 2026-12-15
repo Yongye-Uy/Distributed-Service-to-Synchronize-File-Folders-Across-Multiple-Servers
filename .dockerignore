@@ -1,0 +1,7 @@
+**
+!server-1-web/
+!server-1-web/**
+!server-5-coordinator/
+!server-5-coordinator/**
+!local/
+!local/ssh-fixture.sh
