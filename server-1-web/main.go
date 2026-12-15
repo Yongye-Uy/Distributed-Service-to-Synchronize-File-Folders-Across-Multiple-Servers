@@ -25,7 +25,7 @@ func main() {
 	}
 	target, err := url.Parse(coordinatorURL)
 	if err != nil || target.Host == "" || (target.Scheme != "http" && target.Scheme != "https") {
-		log.Fatal("Set COORDINATOR_IP to the API server's private IP or set COORDINATOR_URL.")
+		log.Fatal("Set COORDINATOR_IP to the API server's IP or set COORDINATOR_URL.")
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DialContext = (&net.Dialer{Timeout: 5 * time.Second}).DialContext

@@ -1,6 +1,6 @@
 # Mission 2 File Sync · Web server (#1)
 
-Use Ubuntu 24.04 LTS and sign in as `ubuntu`. Finish the [API setup](API_SERVER_SETUP.md) first. Have the API server's private IP and your web domain or public IP ready.
+Use Ubuntu 24.04 LTS and sign in as `ubuntu`. Finish the [API setup](API_SERVER_SETUP.md) first. Have the API and website servers' public IPv4 addresses ready.
 
 ## 1. Build the web app
 
@@ -11,12 +11,11 @@ sudo snap install go --classic
 git clone https://github.com/Yongye-Uy/Distributed-Service-to-Synchronize-File-Folders-Across-Multiple-Servers.git ~/mission2
 cd ~/mission2/server-1-web
 /snap/bin/go build -o web .
-sudo install -m 755 web /usr/local/bin/filesync-web
 ```
 
-## 2. Start the web service
+## 2. Start the web app
 
-In the web folder, copy the example to `.env` and replace `10.0.0.5` with the API server's private IP. The web app uses port 8080 to reach the API. [Web `.env.example`](../server-1-web/.env.example)
+In the web folder, copy the example to `.env` and set `COORDINATOR_IP` to the API server's public IP. Leave the local address as shown. Apache and the Go web app run on the same server. [Web `.env.example`](../server-1-web/.env.example)
 
 ```bash
 cd ~/mission2/server-1-web
@@ -24,70 +23,39 @@ cp -i .env.example .env
 nano .env
 ```
 
-`/etc/systemd/system/filesync-web.service` is a configuration file you create on Server #1. It tells Ubuntu which program to run, which API address to use, and when to restart the program. [systemd service documentation](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)
+Load `.env` and start the web app in the background. Run these commands again after rebooting.
 
 ```bash
-sudo nano /etc/systemd/system/filesync-web.service
+set -a
+. ./.env
+set +a
+nohup ./web > web.log 2>&1 &
 ```
 
-Paste this configuration and save the file. If you cloned to a different folder, use that path in `EnvironmentFile`.
+## 3. Set up Apache2
 
-```ini
-[Unit]
-Description=File Sync Web
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-DynamicUser=yes
-EnvironmentFile=/home/ubuntu/mission2/server-1-web/.env
-ExecStart=/usr/local/bin/filesync-web
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Reload the service configuration, then start the web app and enable it at boot.
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable filesync-web
-sudo systemctl restart filesync-web
-curl -fsS http://127.0.0.1:8000/api/health
-```
-
-## 3. Set up Apache2 and HTTPS
-
-Point your domain's DNS A record to Server #1's public IP and allow incoming TCP ports 80 and 443. Replace `YOUR_WEB_DOMAIN` with your domain name.
-
-Install Apache2 and forward requests to the web app on `127.0.0.1:8000`. [Apache reverse proxy guide](https://httpd.apache.org/docs/2.4/howto/reverse_proxy.html)
+Install Apache2 and open its default site configuration.
 
 ```bash
 sudo apt install -y apache2
 sudo a2enmod proxy proxy_http
-sudo tee /etc/apache2/sites-available/filesync.conf >/dev/null <<'EOF'
-<VirtualHost *:80>
-    ServerName YOUR_WEB_DOMAIN
-    ProxyPass / http://127.0.0.1:8000/
-    ProxyPassReverse / http://127.0.0.1:8000/
-</VirtualHost>
-EOF
-sudo a2ensite filesync.conf
-sudo apache2ctl configtest
-sudo systemctl reload apache2
-curl -fsS http://YOUR_WEB_DOMAIN/api/health
+sudo nano /etc/apache2/sites-available/000-default.conf
 ```
 
-Once the HTTP health check returns `{"status":"ok"}`, use Certbot to get a Let's Encrypt certificate and redirect HTTP to HTTPS. [Certbot instructions for Apache](https://certbot.eff.org/instructions?ws=apache&os=snap)
+Add these two lines inside the existing `<VirtualHost *:80>` block, just above `</VirtualHost>`. Save with **Ctrl+O**, **Enter**, then **Ctrl+X**. [Apache reverse proxy guide](https://httpd.apache.org/docs/2.4/howto/reverse_proxy.html)
+
+```apache
+ProxyPass / http://127.0.0.1:8000/
+ProxyPassReverse / http://127.0.0.1:8000/
+```
 
 ```bash
-sudo snap install --classic certbot
-sudo /snap/bin/certbot --apache --redirect -d YOUR_WEB_DOMAIN
-curl -fsS https://YOUR_WEB_DOMAIN/api/health
+sudo apache2ctl configtest
+sudo systemctl restart apache2
+curl -fsS http://127.0.0.1/api/health
 ```
 
-Open `https://YOUR_WEB_DOMAIN`.
+Allow TCP 80 from your test computer's public IP in the web server's firewall. Open `http://WEB_PUBLIC_IP` in your browser. Use a test login and sample files over HTTP.
 
 ## 4. Test file sync
 
@@ -99,6 +67,6 @@ Open `https://YOUR_WEB_DOMAIN`.
 ## Check the web logs
 
 ```bash
-sudo journalctl -u filesync-web -n 30 --no-pager
+tail -n 30 web.log
 sudo tail -n 30 /var/log/apache2/error.log
 ```

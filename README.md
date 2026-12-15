@@ -64,47 +64,13 @@ Open **Servers** to inspect the storage directories directly over SFTP. Open a u
 
 For a live demo, upload a file just after a scheduled run, then open **Servers**. Point out the Main copy, wait for the next sync, and check the Standby and Archive paths. Repeat with a second upload and use **Sync now** to demonstrate immediate replication. Archive stores each version under `.versions/<file-id>/<version>/`. The explorer groups these versions under the original filename and counts user-visible folders.
 
-## Deploy on AWS without Docker
+## Deploy the homework demo on AWS
 
-Put the instances in one region and use their private addresses for app-to-app traffic. The public entry point is Server #1 over HTTPS. Allow access to the coordinator API on TCP 8080 from Server #1, to storage SSH on TCP 22 from Server #5, and to PostgreSQL on TCP 5432 from Server #5. For Lightsail, apply private network rules through the instances' operating-system firewalls.
+Use public IPv4 addresses between servers. The web guide uses Apache2 over HTTP, so restrict access to your test computer and use test credentials and sample files.
 
-### Server 6 · PostgreSQL
-
-Follow the [database setup guide](NOTE/DATABASE_SERVER_SETUP.md) to create the `filesync` database and its password login. The coordinator applies the [SQL migrations](server-5-coordinator/migrations) at startup.
-
-### Servers 2–4 · OpenSSH storage
-
-On each Ubuntu storage instance, set up a dedicated account and storage directory:
-
-```sh
-sudo apt update
-sudo apt install -y openssh-server
-sudo adduser --disabled-password --gecos "" file-sync
-sudo install -d -m 750 -o file-sync -g file-sync /var/file-sync
-sudo install -d -m 700 -o file-sync -g file-sync /home/file-sync/.ssh
-sudo systemctl enable --now ssh
-```
-
-Generate a fresh application key on Server #5 as the Linux user that will run the coordinator:
-
-```sh
-install -d -m 700 "$HOME/.ssh"
-ssh-keygen -t ed25519 -f "$HOME/.ssh/filesync_storage" -C filesync-coordinator -N ""
-```
-
-On each storage server, add the coordinator's **public** key as an `authorized_keys` line prefixed with `restrict,command="internal-sftp" `. Set the file's owner to `file-sync:file-sync` and its mode to `600`. Keep the coordinator's private key on #5.
-
-Read each storage server's `/etc/ssh/ssh_host_ed25519_key.pub` through its authenticated admin session. On #5, put the verified keys in `$HOME/.ssh/filesync_known_hosts`, one line per server. Prefix each key with that server's private IP, or with `[host]:port` for a nondefault SSH port. The coordinator checks these host keys on every connection.
-
-### Server 5 · Coordinator
-
-Follow the [API setup guide](NOTE/API_SERVER_SETUP.md) to build and start the coordinator. Copy [the example](server-5-coordinator/.env.example) to `server-5-coordinator/.env` and fill in the database, storage, and SSH settings. The coordinator schedules replication when it starts.
-
-The default SSH username is `file-sync` and the default root is `/var/file-sync`. Set `MAIN_SSH_USER`, `STANDBY_SSH_USER`, or `ARCHIVE_SSH_USER` to use different accounts, and the corresponding `*_STORAGE_ROOT` to use different directories.
-
-### Server 1 · Go web app
-
-Follow the [web setup guide](NOTE/WEBSITE_SERVER_SETUP.md) to build the service, set the API's private IP in `server-1-web/.env`, and configure Apache2 for HTTPS. Copy [the example](server-1-web/.env.example) to get the web settings.
+1. Start with [Step 1 of the API guide](NOTE/API_SERVER_SETUP.md) to create the SSH key.
+2. Follow the [storage guide](NOTE/STORAGE_SERVER_SETUP.md) on each storage server and the [database guide](NOTE/DATABASE_SERVER_SETUP.md) on Server #6.
+3. Finish the [API guide](NOTE/API_SERVER_SETUP.md#2-connect-once-to-each-storage-server), then follow the [web guide](NOTE/WEBSITE_SERVER_SETUP.md).
 
 ## Behavior and scope
 

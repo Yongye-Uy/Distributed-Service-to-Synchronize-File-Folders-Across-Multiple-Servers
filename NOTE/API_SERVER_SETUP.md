@@ -1,6 +1,6 @@
 # Mission 2 File Sync · API server (#5)
 
-Use six Ubuntu 24.04 LTS servers on the same private network. The commands assume you sign in as `ubuntu`. Use your servers' private IP addresses and fill in your own passwords.
+Use six Ubuntu 24.04 LTS servers. Sign in as `ubuntu` and use public IPv4 addresses for connections between servers.
 
 ## Setup order
 
@@ -11,14 +11,14 @@ Use six Ubuntu 24.04 LTS servers on the same private network. The commands assum
 
 | Server | Role | Incoming TCP access |
 | --- | --- | --- |
-| #1 | Web | 80 and 443 from browsers for public HTTPS |
-| #2 | Main storage | 22 from #5 |
-| #3 | Standby storage | 22 from #5 |
-| #4 | Archive storage | 22 from #5 |
-| #5 | API (coordinator) | 8080 from #1 |
-| #6 | PostgreSQL | 5432 from #5 |
+| #1 | Web | 80 from your test computer's public IP |
+| #2 | Main storage | 22 from the API's public IP |
+| #3 | Standby storage | 22 from the API's public IP |
+| #4 | Archive storage | 22 from the API's public IP |
+| #5 | API (coordinator) | 8080 from the web server's public IP |
+| #6 | PostgreSQL | 5432 from the API's public IP |
 
-Keep administrative SSH access on port 22 from your admin IP. Use the servers' private IPv4 addresses for connections between servers. Apply the table's rules in your cloud or OS firewall. On Lightsail, use the OS firewall for private traffic. [Ubuntu firewall commands](https://ubuntu.com/server/docs/security-firewall/)
+In Lightsail, set the rules under **Networking → IPv4 Firewall**. Keep your existing admin SSH access. This homework demo uses unencrypted HTTP for the browser and web-to-API traffic. Use test passwords and sample files. [Lightsail firewall rules](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-editing-firewall-rules.html)
 
 ## 1. Generate the storage SSH key
 
@@ -33,20 +33,22 @@ cat ~/.ssh/filesync_storage.pub
 
 Copy the printed line starting with `ssh-ed25519` for the [storage setup](STORAGE_SERVER_SETUP.md). The `.pub` file is the public key you share. Keep the private key `~/.ssh/filesync_storage` on Server #5.
 
-## 2. Save the storage server host keys
+## 2. Connect once to each storage server
 
-In `.env`, the storage IPs tell the API where to connect. The API's private SSH key lets it sign in. Each storage server's host key lets the API verify that it reached the right server. Save those three host keys once. [OpenSSH host key format](https://man.openbsd.org/sshd.8#SSH_KNOWN_HOSTS_FILE_FORMAT)
+From the API server, run this command once for each storage server. Replace `STORAGE_PUBLIC_IP` with its public IPv4 address.
 
 ```bash
-nano ~/.ssh/filesync_known_hosts
+sftp -o HostKeyAlgorithms=ssh-ed25519 -i ~/.ssh/filesync_storage file-sync@STORAGE_PUBLIC_IP
 ```
 
-Add one line per server. Start with its private IP, then a space, then the host key from that server. The host key already starts with `ssh-ed25519`.
+Compare the `SHA256:` fingerprint to the one you printed on that storage server. If they match, type `yes`. At the `sftp>` prompt, type `exit`. OpenSSH saves the host key in `~/.ssh/known_hosts` for the API to use. The `.env` IP tells the API where to connect, and the host key verifies which server answered. [OpenSSH host key checking](https://man.openbsd.org/ssh_config#StrictHostKeyChecking)
 
-```text
-MAIN_PRIVATE_IP ssh-ed25519 MAIN_HOST_KEY
-STANDBY_PRIVATE_IP ssh-ed25519 STANDBY_HOST_KEY
-ARCHIVE_PRIVATE_IP ssh-ed25519 ARCHIVE_HOST_KEY
+Use these storage addresses in `.env` if they still match your instances.
+
+```ini
+MAIN_SSH_IP=13.212.241.122
+STANDBY_SSH_IP=13.229.53.132
+ARCHIVE_SSH_IP=54.254.230.46
 ```
 
 ## 3. Build the API
@@ -61,7 +63,6 @@ sudo snap install go --classic
 git clone https://github.com/Yongye-Uy/Distributed-Service-to-Synchronize-File-Folders-Across-Multiple-Servers.git ~/mission2
 cd ~/mission2/server-5-coordinator
 /snap/bin/go build -o coordinator .
-sudo install -m 755 coordinator /usr/local/bin/filesync-coordinator
 ```
 
 ## 4. Configure and start the API
@@ -75,51 +76,27 @@ chmod 600 .env
 nano .env
 ```
 
-1. Replace the example IPs with your servers' private IPs. Keep `:8080` in `HTTP_ADDR`.
-2. Put the password you created for PostgreSQL's `filesync` user in `PGPASSWORD`. Leave `PGSSLMODE=require` for Ubuntu's built-in TLS on the private network.
+1. Set `PGHOST` to the database's public IP. Set `MAIN_SSH_IP`, `STANDBY_SSH_IP`, and `ARCHIVE_SSH_IP` to the same public IPs you used in Step 2.
+2. Put the PostgreSQL password in `PGPASSWORD`. Keep `PGSSLMODE=require` to encrypt the database connection using Ubuntu's built-in TLS.
 3. Choose a separate password of at least 10 characters for `ADMIN_PASSWORD`. Use it with `ADMIN_USERNAME` to sign into the website. Put both passwords inside the single quotes in the template and choose passwords without single quotes.
 
-Keep the SSH paths as shown if you followed Steps 1 and 2. Save with **Ctrl+O**, **Enter**, then **Ctrl+X**.
+Set `HTTP_ADDR=0.0.0.0:8080` and `SECURE_COOKIE=false` for the HTTP demo. Use `SSH_KNOWN_HOSTS=/home/ubuntu/.ssh/known_hosts` for Step 2. Save with **Ctrl+O**, **Enter**, then **Ctrl+X**.
 
-Open the service file. This tells Ubuntu to start the API using your `.env`.
-
-```bash
-sudo nano /etc/systemd/system/filesync-api.service
-```
-
-Paste the following and save. If you cloned the repo somewhere else, use that path for `EnvironmentFile`.
-
-```ini
-[Unit]
-Description=File Sync API
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-User=ubuntu
-EnvironmentFile=/home/ubuntu/mission2/server-5-coordinator/.env
-ExecStart=/usr/local/bin/filesync-coordinator
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Start the API. It runs the SQL migrations and creates the first website admin automatically. Replace `API_PRIVATE_IP` in the last command. A successful health check returns `{"status":"ok"}`.
+Load `.env` and start the API in the background. It runs migrations, creates the first website admin, and syncs pending files every three minutes.
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable filesync-api
-sudo systemctl restart filesync-api
-curl -fsS http://API_PRIVATE_IP:8080/api/health
+set -a
+. ./.env
+set +a
+nohup ./coordinator > api.log 2>&1 &
 ```
 
-The API syncs pending files every three minutes while it runs. If you set up `/etc/cron.d/filesync` using the old guide, move that file out of `/etc/cron.d` after updating the API.
+`nohup` keeps the API running when you disconnect. Run the start commands again after a reboot. If you installed an earlier scheduled job, move `/etc/cron.d/filesync` out of that directory.
 
 After setting up the website, open **Servers** as an admin and check that Main, Standby, and Archive show **Online**.
 
 ## Check the logs
 
 ```bash
-sudo journalctl -u filesync-api -n 30 --no-pager
+tail -n 30 api.log
 ```
