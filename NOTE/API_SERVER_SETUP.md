@@ -22,6 +22,8 @@ Keep administrative SSH access on port 22 from your admin IP. Use the servers' p
 
 ## 1. Generate the storage SSH key
 
+Generate one SSH key pair on the API server. Use the same public key on all three storage servers.
+
 ```bash
 mkdir -p ~/.ssh
 chmod 700 ~/.ssh
@@ -29,18 +31,17 @@ ssh-keygen -t ed25519 -f ~/.ssh/filesync_storage -N '' -C filesync-coordinator
 cat ~/.ssh/filesync_storage.pub
 ```
 
-Copy the printed public key for the [storage setup](STORAGE_SERVER_SETUP.md). Keep `~/.ssh/filesync_storage` on Server #5.
+Copy the printed line starting with `ssh-ed25519` for the [storage setup](STORAGE_SERVER_SETUP.md). The `.pub` file is the public key you share. Keep the private key `~/.ssh/filesync_storage` on Server #5.
 
 ## 2. Trust and test the three storage servers
 
-Create the trusted host list with the public host keys from all three storage servers.
+On Server #5, open `filesync_known_hosts`. This file lets the API recognize each storage server. Use the host keys you copied while signed in to the storage servers.
 
 ```bash
 nano ~/.ssh/filesync_known_hosts
-chmod 600 ~/.ssh/filesync_known_hosts
 ```
 
-Add one line per server with its private IP followed by its `ssh-ed25519` key.
+Add one line per server. Start with its private IP, then a space, then the host key from that server. The host key already starts with `ssh-ed25519`.
 
 ```text
 MAIN_PRIVATE_IP ssh-ed25519 MAIN_HOST_KEY
@@ -48,15 +49,19 @@ STANDBY_PRIVATE_IP ssh-ed25519 STANDBY_HOST_KEY
 ARCHIVE_PRIVATE_IP ssh-ed25519 ARCHIVE_HOST_KEY
 ```
 
-Test SFTP to all three servers from Server #5. Each connection should list `/var/file-sync` without a password prompt.
+From Server #5, test one storage server at a time. Replace `STORAGE_PRIVATE_IP` with Main's private IP first, then repeat for Standby and Archive. The command uses the API's private key and checks the server against the trusted host list. [SFTP command reference](https://man.openbsd.org/sftp.1)
 
 ```bash
-for host in MAIN_PRIVATE_IP STANDBY_PRIVATE_IP ARCHIVE_PRIVATE_IP; do
-  printf 'ls /var/file-sync\n' | sftp -b - \
-    -i ~/.ssh/filesync_storage -o IdentitiesOnly=yes \
-    -o UserKnownHostsFile="$HOME/.ssh/filesync_known_hosts" \
-    -o StrictHostKeyChecking=yes "file-sync@$host" || break
-done
+sftp -i ~/.ssh/filesync_storage -o IdentitiesOnly=yes -o BatchMode=yes \
+  -o UserKnownHostsFile="$HOME/.ssh/filesync_known_hosts" \
+  -o StrictHostKeyChecking=yes file-sync@STORAGE_PRIVATE_IP
+```
+
+When you see the `sftp>` prompt, run these two commands. A new storage directory can be empty.
+
+```text
+ls /var/file-sync
+exit
 ```
 
 ## 3. Build the API

@@ -24,7 +24,7 @@ CREATE DATABASE filesync OWNER filesync;
 
 ## 2. Configure database access
 
-Create a TLS certificate for the database's private IP.
+Run this command on Server #6 to create both TLS files for the database's private IP. TLS encrypts the connection between the API and PostgreSQL.
 
 ```bash
 sudo -u postgres openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 365 \
@@ -46,6 +46,9 @@ ssl = on
 ssl_cert_file = '/var/lib/postgresql/filesync-db.crt'
 ssl_key_file = '/var/lib/postgresql/filesync-db.key'
 ```
+
+- `ssl_cert_file` points to the public certificate. The API uses a copy of this file to verify the database's identity.
+- `ssl_key_file` points to the matching private key. PostgreSQL uses it to prove its identity. Keep it on Server #6.
 
 Open `pg_hba.conf` and add the rule below at the end. It allows the coordinator to log in over TLS. [PostgreSQL TLS documentation](https://www.postgresql.org/docs/16/ssl-tcp.html)
 

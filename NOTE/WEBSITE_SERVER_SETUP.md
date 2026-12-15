@@ -16,10 +16,15 @@ sudo install -m 755 web /usr/local/bin/filesync-web
 
 ## 2. Start the web service
 
-Replace `API_PRIVATE_IP` before installing the service.
+`/etc/systemd/system/filesync-web.service` is a configuration file you create on Server #1. It tells Ubuntu which program to run, which API address to use, and when to restart the program. [systemd service documentation](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)
 
 ```bash
-sudo tee /etc/systemd/system/filesync-web.service >/dev/null <<'EOF'
+sudo nano /etc/systemd/system/filesync-web.service
+```
+
+Paste this configuration, replace `API_PRIVATE_IP`, and save the file.
+
+```ini
 [Unit]
 Description=File Sync Web
 Wants=network-online.target
@@ -34,7 +39,11 @@ Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target
-EOF
+```
+
+Reload the service configuration, then start the web app and enable it at boot.
+
+```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now filesync-web
 curl -fsS http://127.0.0.1:8000/api/health

@@ -12,20 +12,24 @@ sudo apt install -y openssh-server
 sudo adduser --disabled-password --gecos "" file-sync
 sudo install -d -m 750 -o file-sync -g file-sync /var/file-sync
 sudo install -d -m 700 -o file-sync -g file-sync /home/file-sync/.ssh
-sudo -u file-sync touch /home/file-sync/.ssh/authorized_keys
-sudo chmod 600 /home/file-sync/.ssh/authorized_keys
 sudo -u file-sync nano /home/file-sync/.ssh/authorized_keys
 ```
 
-Add this line with the full public key from the API server.
+Paste the API's full public key after the prefix shown below. The `authorized_keys` file lets the API sign in as `file-sync`, and the prefix limits the key to SFTP file transfers.
 
 ```text
 restrict,command="internal-sftp" PASTE_COORDINATOR_PUBLIC_KEY
 ```
 
+Save the file, then set its permissions.
+
+```bash
+sudo chmod 600 /home/file-sync/.ssh/authorized_keys
+```
+
 ## 2. Start SSH and copy the host key
 
-Start SSH and copy this server's public host key from the admin session. Note which private IP belongs to each key.
+Start SSH and copy this server's public host key from your admin session. This key identifies the storage server to the API. Keep it with this server's private IP.
 
 ```bash
 sudo systemctl enable --now ssh
